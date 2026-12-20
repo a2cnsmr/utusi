@@ -1,0 +1,127 @@
+#if DEBUG
+import AppKit
+import SwiftUI
+import UtusiCore
+
+/// 開発用: `Utusi --snapshot <フォルダ>` で、見本のデータを入れた各画面を PNG にする。
+/// 実際の保存先とクリップボードには触らない
+enum DebugSnapshot {
+    static func run(to directory: URL) throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("utusi-snapshot-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let store = try Store(directory: temp)
+        let defaults = UserDefaults(suiteName: "utusi-snapshot")!
+        let settings = Settings(defaults: defaults)
+        let panel = PanelController(store: store, monitor: ClipboardMonitor(store: store, settings: settings))
+
+        func save(_ view: NSView, _ name: String) throws {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            view.layoutSubtreeIfNeeded()
+            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])!.write(to: directory.appendingPathComponent(name + ".png"))
+        }
+        let content = panel.panel.contentView!
+        panel.show(.snippets)
+        try save(content, "snippets-empty")
+        try store.addSnippet(name: "メールの書き出し", body: "お世話になっております。\n先日の件について、ご連絡いたします。よろしくお願いいたします。")
+        try store.addSnippet(name: "git: 直前のコミットを修正", body: "git commit --amend --no-edit")
+        try store.addSnippet(name: "とても長い名前のスニペットがどのように省略されるかを確かめるための見本です", body: "短い本文")
+        let image = NSImage(size: NSSize(width: 320, height: 120), flipped: false) { r in
+            NSGradient(starting: .systemTeal, ending: .systemPink)!.draw(in: r, angle: 20)
+            return true
+        }
+        _ = try store.addText(TextClip(plain: "1行目\n  2行目\n\t3行目"))
+        _ = try store.addImage(image.tiffRepresentation!)
+        _ = try store.addText(TextClip(plain: String(repeating: "長いテキストの見本 ", count: 40)))
+        _ = try store.addText(TextClip(plain: "https://example.com/"))
+
+        panel.show(.root)
+        try save(content, "root")
+        panel.show(.snippets)
+        try save(content, "snippets")
+        panel.deleteForSnapshot()
+        try save(content, "snippets-delete")
+        panel.show(.history)
+        try save(content, "history")
+        panel.editForSnapshot(name: "挨拶", body: "こんにちは。\n\"引用符\" -- そのまま")
+        try save(content, "editor")
+        panel.close()
+        try checkKeys(panel, store)
+
+        let host = NSHostingView(rootView: SettingsView(settings: settings, changeHotKey: { _ in true },
+                                                        suspendHotKey: { _ in }, deleteAllHistory: {}))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 420), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        try save(host, "settings")
+    }
+
+    /// キー操作の流れを確かめる。ペーストは実際のクリップボードに触るので行わない
+    private static func checkKeys(_ controller: PanelController, _ store: Store) throws {
+        let window = controller.panel
+        func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags = []) {
+            let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                     windowNumber: window.windowNumber, context: nil, characters: chars,
+                                     charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+            if !(flags.contains(.command) && window.performKeyEquivalent(with: e)) { window.sendEvent(e) }
+        }
+        func type(_ text: String) { (window.firstResponder as! NSTextView).insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        let enter = { key(36, "\r") }, esc = { key(53, "\u{1b}") }, commandEnter = { key(36, "\r", .command) }
+        let commandDelete = { key(51, "\u{7f}", .command) }
+        func check(_ ok: Bool, _ what: String) {
+            print(ok ? "ok   \(what)" : "FAIL \(what)")
+            if !ok { exit(1) }
+        }
+
+        controller.show(.root)
+        type("create")
+        enter()
+        check(controller.screen == .editor, "機能検索で絞り込み、Enter で登録画面を開く")
+        commandEnter()
+        check(controller.screen == .editor, "空のままでは保存しない")
+        type("key check")
+        enter()
+        type("line 1")
+        enter()
+        type("line 2")
+        esc()
+        check(controller.screen == .editor && controller.confirmation != nil, "変更がある時の Esc は確認を出す")
+        esc()
+        check(controller.screen == .editor && controller.confirmation == nil, "確認をやめると編集に戻る")
+        commandEnter()
+        let saved = try store.snippets(matching: "key check")
+        check(controller.screen == .root && saved.map(\.body) == ["line 1\nline 2"], "⌘Enter で改行を含めて保存する")
+
+        enter()
+        check(controller.screen == .snippets, "先頭の項目でスニペット検索を開く")
+        type("key check")
+        key(14, "e", .command)
+        check(controller.screen == .editor, "⌘E で編集する")
+        type("renamed")
+        commandEnter()
+        check(try controller.screen == .snippets && store.snippets(matching: "renamed").map(\.id) == saved.map(\.id), "同じスニペットを更新する")
+        type("renamed")
+        commandDelete()
+        check(try store.snippets(matching: "renamed").count == 1, "⌘⌫ は確認するまで削除しない")
+        enter()
+        check(try store.snippets(matching: "renamed").isEmpty, "確認の Enter で削除する")
+        esc()
+        check(controller.screen == .root, "Esc で最初の画面に戻る")
+
+        key(125, "\u{F701}", [.function, .numericPad])
+        key(125, "\u{F701}", [.function, .numericPad])
+        enter()
+        check(controller.screen == .history, "↓ と Enter で履歴を開く")
+        key(1, "s", .command)
+        check(controller.screen == .editor, "⌘S で履歴からスニペットの登録に進む")
+        esc()
+        check(controller.screen == .history, "変更がなければ確認なしで履歴に戻る")
+        let count = try store.history().count
+        commandDelete()
+        check(try store.history().count == count - 1, "⌘⌫ で履歴を1件削除する")
+        controller.close()
+    }
+}
+#endif

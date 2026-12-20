@@ -4,6 +4,12 @@ public struct Snippet: Equatable, Identifiable, Sendable {
     public let id: Int64
     public var name: String
     public var body: String
+
+    public init(id: Int64, name: String, body: String) {
+        self.id = id
+        self.name = name
+        self.body = body
+    }
 }
 
 /// 書式付きのテキスト
