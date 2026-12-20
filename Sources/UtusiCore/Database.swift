@@ -50,8 +50,6 @@ final class Database {
         handle = nil
     }
 
-    var lastInsertID: Int64 { sqlite3_last_insert_rowid(handle) }
-
     func run(_ sql: String, _ values: [SQLValue] = []) throws {
         try query(sql, values) { _ in }
     }

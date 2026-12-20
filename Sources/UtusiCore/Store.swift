@@ -9,9 +9,11 @@ public final class Store: @unchecked Sendable {
         case tooLarge(bytes: Int, limit: Int)
     }
 
-    /// 保護がオフなら 1、オンなら 2（vault がある）。古い版のアプリは 2 を開かない
+    /// 保護がオフなら 1、オンなら 3（vault がある）。古い版のアプリは、知らない番号のデータを開かない。
+    /// 2 は 0.3.0 の保護の形式で、ロックを解除した時に 3 へ移す
     private static let plainVersion = 1
-    private static let protectedVersion = 2
+    private static let unboundVersion = 2
+    private static let protectedVersion = 3
     private static let previewLength = 300
 
     private let directory: URL
@@ -43,7 +45,7 @@ public final class Store: @unchecked Sendable {
         let version = try Self.version(of: db)
         guard version <= Self.protectedVersion else { throw StoreError.newerSchema(version) }
         if version == 0 { try Self.createTables(in: db, vault: nil) }
-        codec = version == Self.protectedVersion ? nil : Codec(keys: nil)
+        codec = version >= Self.unboundVersion ? nil : Codec(keys: nil)
         // 変換の途中で終了した時の残り。切り替え前なら元のデータが、切り替え後なら新しいデータが使われる
         removePending()
         try removeOrphanFiles()
@@ -96,8 +98,8 @@ public final class Store: @unchecked Sendable {
         try unlocked { codec in
             var result: [Snippet] = []
             try db.query("SELECT id, name, body FROM snippets") {
-                let s = Snippet(id: $0.int(0), name: try codec.text($0.data(1), "snippets.name") ?? "",
-                                body: try codec.text($0.data(2), "snippets.body") ?? "")
+                let s = Snippet(id: $0.int(0), name: try codec.text($0.data(1), "snippets.name", row: $0.int(0)) ?? "",
+                                body: try codec.text($0.data(2), "snippets.body", row: $0.int(0)) ?? "")
                 if matches(query, in: s.name) || matches(query, in: s.body) { result.append(s) }
             }
             return result.sorted {
@@ -111,9 +113,10 @@ public final class Store: @unchecked Sendable {
     public func addSnippet(name: String, body: String) throws -> Int64 {
         try unlocked { codec in
             let now = SQLValue.real(Date().timeIntervalSince1970)
-            try db.run("INSERT INTO snippets (name, body, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                       [codec.value(name, "snippets.name"), codec.value(body, "snippets.body"), now, now])
-            return db.lastInsertID
+            let id = try nextID("snippets")
+            try db.run("INSERT INTO snippets (id, name, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                       [.int(id), codec.value(name, "snippets.name", row: id), codec.value(body, "snippets.body", row: id), now, now])
+            return id
         }
     }
 
@@ -121,7 +124,8 @@ public final class Store: @unchecked Sendable {
         try unlocked { codec in
             var found = false
             try db.query("UPDATE snippets SET name = ?, body = ?, updated_at = ? WHERE id = ? RETURNING id",
-                         [codec.value(snippet.name, "snippets.name"), codec.value(snippet.body, "snippets.body"),
+                         [codec.value(snippet.name, "snippets.name", row: snippet.id),
+                          codec.value(snippet.body, "snippets.body", row: snippet.id),
                           .real(Date().timeIntervalSince1970), .int(snippet.id)]) { _ in found = true }
             guard found else { throw StoreError.notFound }
         }
@@ -161,7 +165,7 @@ public final class Store: @unchecked Sendable {
                     guard query.isEmpty else { return }
                     kind = .image(width: Int(row.int(4)), height: Int(row.int(5)))
                 } else {
-                    let text = try codec.text(row.data(2), "history.text") ?? ""
+                    let text = try codec.text(row.data(2), "history.text", row: row.int(0)) ?? ""
                     guard matches(query, in: text) else { return }
                     kind = .text(preview: String(text.prefix(Self.previewLength)))
                 }
@@ -178,9 +182,9 @@ public final class Store: @unchecked Sendable {
                 if let image = row.text(3) {
                     found = .image(png: try readFile(image, in: images, codec))
                 } else {
-                    found = .text(TextClip(plain: try codec.text(row.data(0), "history.text") ?? "",
-                                           rtf: try codec.data(row.data(1), "history.rtf"),
-                                           html: try codec.data(row.data(2), "history.html")))
+                    found = .text(TextClip(plain: try codec.text(row.data(0), "history.text", row: id) ?? "",
+                                           rtf: try codec.data(row.data(1), "history.rtf", row: id),
+                                           html: try codec.data(row.data(2), "history.html", row: id)))
                 }
             }
             guard let found else { throw StoreError.notFound }
@@ -208,15 +212,19 @@ public final class Store: @unchecked Sendable {
         if (clip.html?.count ?? 0) > Limits.textBytes { clip.html = nil }
         return try unlocked { codec in
             let hash = codec.hash("text", Data(clip.plain.utf8))
-            let rtf = try codec.value(clip.rtf, "history.rtf"), html = try codec.value(clip.html, "history.html")
+            let format = { (id: Int64) in
+                [try codec.value(clip.rtf, "history.rtf", row: id), try codec.value(clip.html, "history.html", row: id)]
+            }
             if let id = try historyID(hash: hash) {
                 try db.transaction {
-                    try db.run("UPDATE history SET rtf = ?, html = ? WHERE id = ?", [rtf, html, .int(id)])
+                    try db.run("UPDATE history SET rtf = ?, html = ? WHERE id = ?", format(id) + [.int(id)])
                     try touch(id)
                 }
                 return .movedToTop
             }
-            try insert("text, rtf, html", [codec.value(clip.plain, "history.text"), rtf, html], hash: hash)
+            try insert("text, rtf, html", hash: hash) { id in
+                [try codec.value(clip.plain, "history.text", row: id)] + (try format(id))
+            }
             return .added
         }
     }
@@ -237,7 +245,9 @@ public final class Store: @unchecked Sendable {
             do {
                 try writeFile(png, name, in: images, codec)
                 try writeFile(thumbnail, name, in: thumbnails, codec)
-                try insert("image, width, height", [.text(name), .int(Int64(size.width)), .int(Int64(size.height))], hash: hash)
+                try insert("image, width, height", hash: hash) { _ in
+                    [.text(name), .int(Int64(size.width)), .int(Int64(size.height))]
+                }
             } catch {
                 removeFiles(name)
                 throw error
@@ -269,7 +279,10 @@ public final class Store: @unchecked Sendable {
         try locked {
             guard codec == nil else { return true }
             guard let keys = try Self.vault(in: db)?.open(password: password) else { return false }
-            codec = Codec(keys: keys)
+            let opened = Codec(keys: keys, bindsRow: try Self.version(of: db) >= Self.protectedVersion)
+            codec = opened
+            // 移せなくても元のデータは残るので、そのまま使い、次にロックを解除した時にもう一度試す
+            if !opened.bindsRow { try? convert(from: opened, password: password) }
             return true
         }
     }
@@ -303,7 +316,7 @@ public final class Store: @unchecked Sendable {
     }
 
     private static func vault(in db: Database) throws -> Vault? {
-        guard try version(of: db) == protectedVersion else { return nil }
+        guard try version(of: db) >= unboundVersion else { return nil }
         var vault: Vault?
         try db.query("SELECT salt, iterations, wrapped_key FROM vault") {
             vault = Vault(salt: $0.data(0) ?? Data(), iterations: Int($0.int(1)), wrappedKey: $0.data(2) ?? Data())
@@ -351,7 +364,7 @@ public final class Store: @unchecked Sendable {
         try target.transaction {
             for s in try snippetRows(db, old) {
                 try target.run("INSERT INTO snippets (id, name, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                               [.int(s.id), new.value(s.name, "snippets.name"), new.value(s.body, "snippets.body"),
+                               [.int(s.id), new.value(s.name, "snippets.name", row: s.id), new.value(s.body, "snippets.body", row: s.id),
                                 .real(s.created), .real(s.updated)])
             }
             for id in try historyIDs(db) {
@@ -369,8 +382,8 @@ public final class Store: @unchecked Sendable {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, [.int(h.id), .int(h.seq),
                           .text(h.png.map { new.hash("image", $0) } ?? new.hash("text", Data((h.text ?? "").utf8))),
-                          .real(h.usedAt), new.value(h.text, "history.text"), new.value(h.rtf, "history.rtf"),
-                          new.value(h.html, "history.html"), SQLValue(name),
+                          .real(h.usedAt), new.value(h.text, "history.text", row: h.id),
+                          new.value(h.rtf, "history.rtf", row: h.id), new.value(h.html, "history.html", row: h.id), SQLValue(name),
                           name == nil ? .null : .int(h.width), name == nil ? .null : .int(h.height)])
             }
         }
@@ -408,8 +421,8 @@ public final class Store: @unchecked Sendable {
     private func snippetRows(_ db: Database, _ codec: Codec) throws -> [SnippetRow] {
         var rows: [SnippetRow] = []
         try db.query("SELECT id, name, body, created_at, updated_at FROM snippets ORDER BY id") {
-            rows.append(SnippetRow(id: $0.int(0), name: try codec.text($0.data(1), "snippets.name"),
-                                   body: try codec.text($0.data(2), "snippets.body"), created: $0.real(3), updated: $0.real(4)))
+            rows.append(SnippetRow(id: $0.int(0), name: try codec.text($0.data(1), "snippets.name", row: $0.int(0)),
+                                   body: try codec.text($0.data(2), "snippets.body", row: $0.int(0)), created: $0.real(3), updated: $0.real(4)))
         }
         return rows
     }
@@ -431,8 +444,10 @@ public final class Store: @unchecked Sendable {
                 png = try readFile(name, in: images, codec)
                 if exists(thumbnails) { thumbnail = try readFile(name, in: thumbnails, codec) }
             }
-            result = HistoryRow(id: id, seq: row.int(0), usedAt: row.real(1), text: try codec.text(row.data(2), "history.text"),
-                                rtf: try codec.data(row.data(3), "history.rtf"), html: try codec.data(row.data(4), "history.html"),
+            result = HistoryRow(id: id, seq: row.int(0), usedAt: row.real(1),
+                                text: try codec.text(row.data(2), "history.text", row: id),
+                                rtf: try codec.data(row.data(3), "history.rtf", row: id),
+                                html: try codec.data(row.data(4), "history.html", row: id),
                                 png: png, thumbnail: thumbnail, width: row.int(6), height: row.int(7))
         }
         return result
@@ -464,13 +479,22 @@ public final class Store: @unchecked Sendable {
                    [.real(Date().timeIntervalSince1970), .int(id)])
     }
 
-    private func insert(_ columns: String, _ values: [SQLValue], hash: String) throws {
+    /// 次に追加する行の番号。暗号化に番号が要るので、追加する前に決める。消した行の番号は使い回さない
+    private func nextID(_ table: String) throws -> Int64 {
+        var id: Int64 = 1
+        try db.query("SELECT seq + 1 FROM sqlite_sequence WHERE name = ?", [.text(table)]) { id = $0.int(0) }
+        return id
+    }
+
+    private func insert(_ columns: String, hash: String, _ makeValues: (Int64) throws -> [SQLValue]) throws {
+        let id = try nextID("history")
+        let values = try makeValues(id)
         let marks = Array(repeating: "?", count: values.count).joined(separator: ", ")
         let dropped = try db.transaction {
             try db.run("""
-                INSERT INTO history (seq, hash, used_at, \(columns))
-                VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM history), ?, ?, \(marks))
-                """, [.text(hash), .real(Date().timeIntervalSince1970)] + values)
+                INSERT INTO history (id, seq, hash, used_at, \(columns))
+                VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM history), ?, ?, \(marks))
+                """, [.int(id), .text(hash), .real(Date().timeIntervalSince1970)] + values)
             return try deleteRows(where: """
                 id IN (SELECT id FROM history ORDER BY seq DESC LIMIT -1 OFFSET \(Limits.historyCount))
                 """, [])

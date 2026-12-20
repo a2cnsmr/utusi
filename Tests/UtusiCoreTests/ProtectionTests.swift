@@ -27,6 +27,35 @@ extension TemporaryStore {
         _ = try store.addText(TextClip(plain: "最後"))
     }
 
+    var databasePath: String { directory.appendingPathComponent("utusi.sqlite3").path }
+
+    func version() throws -> Int64 {
+        var version: Int64 = -1
+        try Database(path: databasePath).query("PRAGMA user_version") { version = $0.int(0) }
+        return version
+    }
+
+    /// 保護中のデータを、行の番号を含まない 0.3.0 の形式に書き換える
+    func rewriteAsVersion2() throws {
+        let db = try Database(path: databasePath)
+        var vault: Vault?
+        try db.query("SELECT salt, iterations, wrapped_key FROM vault") {
+            vault = Vault(salt: $0.data(0)!, iterations: Int($0.int(1)), wrappedKey: $0.data(2)!)
+        }
+        let opened = try vault?.open(password: password)
+        let keys = try #require(opened)
+        let new = Codec(keys: keys), old = Codec(keys: keys, bindsRow: false)
+        for (table, column) in [("snippets", "name"), ("snippets", "body"), ("history", "text"), ("history", "rtf"), ("history", "html")] {
+            var rows: [(Int64, SQLValue)] = []
+            try db.query("SELECT id, \(column) FROM \(table)") {
+                let data = try new.data($0.data(1), "\(table).\(column)", row: $0.int(0))
+                rows.append(($0.int(0), try old.value(data, "\(table).\(column)", row: $0.int(0))))
+            }
+            for (id, value) in rows { try db.run("UPDATE \(table) SET \(column) = ? WHERE id = ?", [value, .int(id)]) }
+        }
+        try db.run("PRAGMA user_version = 2")
+    }
+
     /// 比べるための、読み出せる内容すべて
     func everything() throws -> [String] {
         try store.snippets().map { "\($0)" } + store.history().map { item in
@@ -171,6 +200,55 @@ func failureKeepsTheOriginal(turningOn: Bool) throws {
     #expect(throws: StoreError.damaged) { try t.store.content(ofHistory: id) }
 }
 
+@Test func swappedRowsAreRejected() throws {
+    let t = try TemporaryStore()
+    try t.store.protect(password: password)
+    // 変換で作った行ではなく、保護中に追加した行で確かめる
+    let a = try t.store.addSnippet(name: "a", body: "1"), b = try t.store.addSnippet(name: "b", body: "2")
+    for text in ["x", "y"] { _ = try t.store.addText(TextClip(plain: text, rtf: Data(text.utf8))) }
+    let ids = try t.store.history().map(\.id)
+    let db = try Database(path: t.databasePath)
+    try db.run("UPDATE snippets SET body = (SELECT body FROM snippets WHERE id = ?) WHERE id = ?", [.int(a), .int(b)])
+    #expect(throws: StoreError.damaged) { try t.store.snippets() }
+    try db.run("UPDATE history SET rtf = (SELECT rtf FROM history WHERE id = ?) WHERE id = ?", [.int(ids[0]), .int(ids[1])])
+    #expect(throws: StoreError.damaged) { try t.store.content(ofHistory: ids[1]) }
+    #expect(try t.store.content(ofHistory: ids[0]) == .text(TextClip(plain: "y", rtf: Data("y".utf8))))
+}
+
+@Test func version2DataMovesToTheNewFormat() throws {
+    let t = try TemporaryStore()
+    try t.fill()
+    let before = try t.everything()
+    try t.store.protect(password: password)
+    try t.rewriteAsVersion2()
+    let old = try t.allBytes()
+
+    // 移している途中で失敗しても、元のデータのまま使える
+    struct Stop: Error {}
+    try t.reopen()
+    #expect(t.store.protection == .locked)
+    t.store.willSwitch = { throw Stop() }
+    #expect(try !t.store.unlock(password: "wrong password 123"))
+    #expect(try t.store.unlock(password: password))
+    #expect(try t.allBytes() == old)
+    #expect(try t.everything() == before)
+    let id = try t.store.addSnippet(name: "移す前", body: secret)
+    try t.store.deleteSnippet(id: id)
+    _ = try t.store.addText(TextClip(plain: "移す前"))
+
+    // 次にロックを解除した時に移る
+    let latest = try t.everything()
+    try t.reopen()
+    #expect(try t.store.unlock(password: password))
+    #expect(try t.version() == 3)
+    #expect(try t.everything() == latest)
+    #expect(try !t.contains(Data(secret.utf8)))
+    try t.reopen()
+    #expect(try t.store.unlock(password: password))
+    #expect(try t.everything() == latest)
+    #expect(try t.store.addText(TextClip(plain: secret)) == .movedToTop)
+}
+
 @Test func missingImageDoesNotBlockProtection() throws {
     let t = try TemporaryStore()
     _ = try t.store.addImage(png(3, 3))
@@ -201,7 +279,5 @@ func failureKeepsTheOriginal(turningOn: Bool) throws {
 
 @Test func olderDataOpensWithoutChange() throws {
     let t = try TemporaryStore()
-    var version: Int64 = -1
-    try Database(path: t.directory.appendingPathComponent("utusi.sqlite3").path).query("PRAGMA user_version") { version = $0.int(0) }
-    #expect(version == 1) // 保護を使わなければ、前の版のアプリでも開ける
+    #expect(try t.version() == 1) // 保護を使わなければ、前の版のアプリでも開ける
 }
