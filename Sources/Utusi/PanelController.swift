@@ -16,6 +16,8 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
 
     let panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 680, height: 420),
                          styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
+    /// ⌘, が押された時。パネルは先に閉じる
+    var onOpenSettings: () -> Void = {}
     private let store: Store
     private let monitor: ClipboardMonitor
     private let inputSource = InputSourceSwitcher()
@@ -182,7 +184,7 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         footer.textColor = confirmation == nil ? .secondaryLabelColor : .systemRed
         if let message { footer.stringValue = message; return }
         footer.stringValue = switch screen {
-        case .root: "↑↓ 選択　↩ 決定　esc 閉じる"
+        case .root: "↑↓ 選択　↩ 決定　⌘, 設定　esc 閉じる"
         case .snippets: "↩ ペースト　⌘E 編集　⌘⌫ 削除　esc 戻る"
         case .history: monitor.notice ?? "↩ ペースト　⌘S スニペットに登録　⌘⌫ 削除　esc 戻る"
         case .editor: "⌘↩ 保存　esc 取り消し"
@@ -310,8 +312,20 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
 
     private func cancelEditing() {
         let back = draft?.returnTo ?? .root
-        guard isDirty else { return show(back) }
-        confirm("変更を破棄しますか？　↩ 破棄　esc 編集に戻る") { [weak self] in self?.show(back) }
+        discardChanges { [weak self] in self?.show(back) }
+    }
+
+    private func openSettings() {
+        discardChanges { [weak self] in
+            self?.close()
+            self?.onOpenSettings()
+        }
+    }
+
+    /// 保存していない変更があれば、確認してから進む
+    private func discardChanges(then action: @escaping () -> Void) {
+        guard screen == .editor, isDirty else { return action() }
+        confirm("変更を破棄しますか？　↩ 破棄　esc 編集に戻る", action)
     }
 
     // MARK: キー操作
@@ -337,6 +351,7 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         let key = event.charactersIgnoringModifiers?.lowercased()
         switch (screen, Int(event.keyCode), key) {
+        case (_, _, ","): openSettings()
         case (.editor, kVK_Return, _), (.editor, kVK_ANSI_KeypadEnter, _): save()
         case (.snippets, kVK_Delete, _), (.history, kVK_Delete, _): deleteSelected()
         case (.snippets, _, "e"): editSelectedSnippet()

@@ -5,6 +5,7 @@ import UtusiCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let settings = Settings()
     private let hotKeys = HotKeyCenter()
+    private let focus = AppFocus()
     private var store: Store!
     private var monitor: ClipboardMonitor!
     private var panel: PanelController!
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         monitor = ClipboardMonitor(store: store, settings: settings)
         panel = PanelController(store: store, monitor: monitor)
+        panel.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         NSApp.mainMenu = Self.mainMenu()
         setUpStatusItem()
         hotKeys.onPress = { [weak self] in self?.panel.toggle() }
@@ -36,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         alert.informativeText = "終了すると、保存していない変更は失われます。"
         alert.addButton(withTitle: "編集に戻る")
         alert.addButton(withTitle: "破棄して終了")
-        NSApp.activate()
+        AppFocus.take()
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
     }
 
@@ -135,12 +137,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             window.center()
             settingsWindow = window
         }
-        NSApp.activate()
+        AppFocus.take()
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    /// キーの入力待ちのまま閉じても、ショートカットを元に戻す
-    func windowWillClose(_ notification: Notification) { settingsWindow?.makeFirstResponder(nil) }
+    func windowWillClose(_ notification: Notification) {
+        // キーの入力待ちのまま閉じても、ショートカットを元に戻す
+        settingsWindow?.makeFirstResponder(nil)
+        focus.giveBack()
+    }
 
     private func changeHotKey(_ key: HotKey) -> Bool {
         guard hotKeys.register(key) else {
@@ -164,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             """
         alert.addButton(withTitle: "許可に進む")
         alert.addButton(withTitle: "あとで")
-        NSApp.activate()
+        AppFocus.take()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Paster.requestPermission()
         Paster.openSystemSettings()
@@ -177,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         alert.informativeText = "ほかのアプリが使っている可能性があります。設定で別のキーを選んでください。"
         alert.addButton(withTitle: "設定を開く")
         alert.addButton(withTitle: "閉じる")
-        NSApp.activate()
+        AppFocus.take()
         if alert.runModal() == .alertFirstButtonReturn { openSettings(nil) }
     }
 
@@ -190,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         } else {
             alert.informativeText = "保存されているデータは変更していません。utusi を終了します。"
         }
-        NSApp.activate()
+        AppFocus.take()
         alert.runModal()
         NSApp.terminate(nil)
     }
@@ -209,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     alert.informativeText = "今のバージョンは \(current ?? "?") です。リリースのページからダウンロードできます。"
                     alert.addButton(withTitle: "リリースのページを開く")
                     alert.addButton(withTitle: "閉じる")
-                    NSApp.activate()
+                    AppFocus.take()
                     if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(latest.pageURL) }
                     return
                 case .upToDate:
@@ -224,7 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 alert.messageText = "アップデートを確認できませんでした"
                 alert.informativeText = "ネットワークの接続を確かめて、もう一度お試しください。"
             }
-            NSApp.activate()
+            AppFocus.take()
             alert.runModal()
         }
     }
