@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         monitor = ClipboardMonitor(store: store, settings: settings)
         panel = PanelController(store: store, monitor: monitor)
+        panel.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         NSApp.mainMenu = Self.mainMenu()
         setUpStatusItem()
         hotKeys.onPress = { [weak self] in self?.panel.toggle() }

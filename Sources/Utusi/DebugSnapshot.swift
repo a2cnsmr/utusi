@@ -121,6 +121,24 @@ enum DebugSnapshot {
         let count = try store.history().count
         commandDelete()
         check(try store.history().count == count - 1, "⌘⌫ で履歴を1件削除する")
+
+        var opened = 0
+        controller.onOpenSettings = { opened += 1 }
+        let comma = { key(43, ",", .command) }
+        for screen in [PanelController.Screen.root, .snippets, .history] {
+            controller.show(screen)
+            comma()
+        }
+        check(opened == 3, "⌘, でどの画面からも設定を開く")
+        controller.editForSnapshot(name: "", body: "")
+        type("unsaved")
+        comma()
+        check(opened == 3 && controller.confirmation != nil, "編集中の ⌘, は、変更があれば確認を出す")
+        esc()
+        check(opened == 3 && controller.screen == .editor, "確認をやめると編集に戻り、設定は開かない")
+        comma()
+        enter()
+        check(opened == 4, "破棄を選ぶと設定を開く")
         controller.close()
 
         // 読み込み前の確認に出す文
