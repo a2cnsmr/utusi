@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/a2cnsmr/utusi/compare/v0.3.0...v0.3.1) (2026-12-20)
+
+
+### 不具合の修正
+
+* 暗号化したデータが別の行と入れ替えられたら検出する ([#12](https://github.com/a2cnsmr/utusi/issues/12)) ([baee148](https://github.com/a2cnsmr/utusi/commit/baee148bf66f356a931a8ca57c208f17ec43ade6))
+
 ## [0.3.0](https://github.com/a2cnsmr/utusi/compare/v0.2.0...v0.3.0) (2026-12-20)
 
 
