@@ -4,6 +4,7 @@
 # 手元では .signing/release/ の証明書を使う。署名用のキーチェーンは終了時に消す
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/sign.zsh
 APP=build/utusi.app
 EXPECTED=$(<Resources/release-cert.sha1)
 
@@ -37,6 +38,6 @@ security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 security import "$TMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
 # 指紋で指定するので、違う証明書が入っていればここで失敗する
-codesign --force --sign "$EXPECTED" --keychain "$KEYCHAIN" --timestamp=none "$APP"
+sign_app "$EXPECTED" "$KEYCHAIN" "$APP"
 codesign --verify --strict -R="identifier \"local.utusi.app\" and certificate leaf = H\"$EXPECTED\"" "$APP"
 echo "built: $PWD/$APP"
