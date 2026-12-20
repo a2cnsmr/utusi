@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.1](https://github.com/a2cnsmr/utusi/compare/v0.1.0...v0.1.1) (2026-12-20)
+## [0.1.1](https://github.com/a2cnsmr/utusi/releases/tag/v0.1.1) (2026-12-20)
 
 
 ### 不具合の修正
@@ -8,6 +8,8 @@
 * 配布版の署名に失敗し、リリースに zip が添付されない問題を直す ([#2](https://github.com/a2cnsmr/utusi/issues/2)) ([d5ae014](https://github.com/a2cnsmr/utusi/commit/d5ae014350c84b0ac4d9b52e5ac3dca2e8156f88))
 
 ## 0.1.0 (2026-12-20)
+
+配布物はありません。以下の内容は 0.1.1 に含まれます。
 
 
 ### 新機能
