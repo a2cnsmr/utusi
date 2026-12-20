@@ -5,6 +5,7 @@
 # 普段のキーチェーンやシステム設定は変更しない。配布版の署名には使わない
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/sign.zsh
 CONFIG=${1:-release}
 APP="build/utusi dev.app"
 SIGN="$PWD/.signing"
@@ -54,6 +55,6 @@ plutil -replace CFBundleDisplayName -string "utusi dev" "$APP/Contents/Info.plis
 
 security unlock-keychain -p "$(<"$SIGN/password")" "$KEYCHAIN"
 ID=$(/usr/bin/openssl x509 -in "$SIGN/cert.pem" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
-codesign --force --sign "$ID" --keychain "$KEYCHAIN" --timestamp=none "$APP"
+sign_app "$ID" "$KEYCHAIN" "$APP"
 codesign --verify --strict "$APP"
 echo "built: $PWD/$APP"
