@@ -8,6 +8,12 @@ public enum StoreError: Error, Equatable {
     case newerSchema(Int)
     case invalidImage
     case notFound
+    /// パスワードの入力待ち
+    case locked
+    /// 暗号化されたデータが壊れているか、書き換えられている
+    case damaged
+    /// 変換した結果が元のデータと一致しない
+    case verificationFailed
 }
 
 enum SQLValue {
@@ -36,7 +42,13 @@ final class Database {
         sqlite3_busy_timeout(handle, 2000)
     }
 
-    deinit { sqlite3_close_v2(handle) }
+    deinit { close() }
+
+    /// 以後の操作はエラーになる
+    func close() {
+        sqlite3_close_v2(handle)
+        handle = nil
+    }
 
     var lastInsertID: Int64 { sqlite3_last_insert_rowid(handle) }
 
@@ -45,6 +57,7 @@ final class Database {
     }
 
     func query(_ sql: String, _ values: [SQLValue] = [], each: (Row) throws -> Void) throws {
+        guard handle != nil else { throw StoreError.sqlite(code: SQLITE_MISUSE) }
         var statement: OpaquePointer?
         try check(sqlite3_prepare_v2(handle, sql, -1, &statement, nil))
         defer { sqlite3_finalize(statement) }

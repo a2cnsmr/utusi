@@ -22,7 +22,7 @@ final class TemporaryStore {
             try store.history().map {
                 switch $0.kind {
                 case .text(let preview): preview
-                case .image(let w, let h, _): "\(w)x\(h)"
+                case .image(let w, let h): "\(w)x\(h)"
                 }
             }
         }

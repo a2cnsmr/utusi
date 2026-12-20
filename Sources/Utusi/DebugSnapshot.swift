@@ -50,12 +50,24 @@ enum DebugSnapshot {
         panel.close()
         try checkKeys(panel, store)
 
+        let protection = Protection(store: store)
         let host = NSHostingView(rootView: SettingsView(settings: settings, changeHotKey: { _ in true },
-                                                        suspendHotKey: { _ in }, deleteAllHistory: {}, store: store))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled],
+                                                        suspendHotKey: { _ in }, deleteAllHistory: {}, store: store, protection: protection))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 660), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.contentView = host
         try save(host, "settings")
+        for (name, view) in [
+            ("unlock", AnyView(UnlockView(protection: protection, onUnlock: {}, onLater: {}))),
+            ("password-on", AnyView(PasswordSheet(purpose: .turnOn, protection: protection, onDone: {}, onCancel: {}))),
+            ("password-change", AnyView(PasswordSheet(purpose: .change, protection: protection, onDone: {}, onCancel: {}))),
+            ("password-export", AnyView(PasswordSheet(purpose: .export, protection: protection, onDone: {}, onCancel: {}))),
+        ] {
+            let host = NSHostingView(rootView: view)
+            window.setContentSize(host.fittingSize)
+            window.contentView = host
+            try save(host, name)
+        }
     }
 
     /// キー操作の流れを確かめる。ペーストは実際のクリップボードに触るので行わない

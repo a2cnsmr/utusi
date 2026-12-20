@@ -169,8 +169,8 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         switch h.kind {
         case .text(let preview):
             return PanelRow(id: h.id, icon: .symbol("doc.plaintext"), title: Self.oneLine(preview), detail: date, action: action)
-        case .image(let w, let hgt, let thumbnail):
-            return PanelRow(id: h.id, icon: .file(thumbnail), title: "画像 \(w) × \(hgt)", detail: date, action: action)
+        case .image(let w, let hgt):
+            return PanelRow(id: h.id, icon: .image { [store] in try? store.thumbnail(ofHistory: h.id) }, title: "画像 \(w) × \(hgt)", detail: date, action: action)
         }
     }
 
