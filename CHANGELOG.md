@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/a2cnsmr/utusi/compare/v0.1.1...v0.2.0) (2026-12-20)
+
+
+### 新機能
+
+* スニペットを JSON ファイルで読み込み・書き出しできるようにする ([#5](https://github.com/a2cnsmr/utusi/issues/5)) ([b55e0a3](https://github.com/a2cnsmr/utusi/commit/b55e0a3cfa2128ac446fa2f2ab4fcf79588c4a43))
+
 ## [0.1.1](https://github.com/a2cnsmr/utusi/releases/tag/v0.1.1) (2026-12-20)
 
 
