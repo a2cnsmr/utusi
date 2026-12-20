@@ -1,0 +1,85 @@
+# リリースのタグからアプリをビルドし、utusi-x.y.z.zip を GitHub Release に添付する。
+# release-please.yml がリリースを作った直後に呼ぶ。失敗した時や作り直す時は、手動でタグを指定して実行する。
+# （GITHUB_TOKEN で作ったリリースは別のワークフローを起動しないため、release イベントでは動かさない）
+name: release-zip
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "リリースのタグ（例 v0.2.0）"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "リリースのタグ（例 v0.2.0）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    # Package.swift が macOS 26 以降を対象にしているので、macOS 26 の SDK がある環境でビルドする
+    runs-on: macos-26
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: ツールのバージョン
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: タグと Info.plist のバージョンが一致するか確かめる
+        run: |
+          plist_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+          if [ "v${plist_version}" != "$TAG" ]; then
+            echo "::error::Info.plist のバージョン (${plist_version}) がタグ ($TAG) と一致しません"
+            exit 1
+          fi
+          echo "VERSION=${plist_version}" >> "$GITHUB_ENV"
+
+      - name: テスト
+        run: swift test
+
+      # 毎回同じ証明書で署名する。違う証明書だと、利用者がアクセシビリティの許可をやり直すことになる
+      - name: ビルドと署名
+        env:
+          SIGNING_P12_BASE64: ${{ secrets.SIGNING_P12_BASE64 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+        run: scripts/build-release.sh
+
+      - name: zip を作る
+        run: |
+          ditto -c -k --norsrc --keepParent build/utusi.app "utusi-${VERSION}.zip"
+          shasum -a 256 "utusi-${VERSION}.zip" | tee sha256.txt
+          echo "SHA256=$(cut -d ' ' -f 1 sha256.txt)" >> "$GITHUB_ENV"
+
+      - name: リリースに添付する
+        run: gh release upload "$TAG" "utusi-${VERSION}.zip" --clobber
+
+      - name: リリースノートにインストール手順と SHA-256 を追記する
+        run: |
+          gh release view "$TAG" --json body -q .body > notes.md
+          # 作り直した時に二重に書かないよう、前回の追記を取り除く
+          sed -i '' '/^<!-- release-zip -->$/,$d' notes.md
+          cat >> notes.md <<NOTES
+          <!-- release-zip -->
+          ## インストール
+          1. \`utusi-${VERSION}.zip\` をダウンロードして展開し、\`utusi.app\` を「アプリケーション」に移す
+          2. Apple の公証を受けていないため、初回はブロックされます。次のどちらかで開いてください
+             - 一度開こうとした後、「システム設定」→「プライバシーとセキュリティ」→「このまま開く」
+             - ターミナルで \`xattr -dr com.apple.quarantine /Applications/utusi.app\`
+
+          新しい版に更新するたびに、2 の手順が必要です。アクセシビリティの許可は、更新後も引き継がれます。
+
+          SHA-256: \`${SHA256}\`
+          NOTES
+          gh release edit "$TAG" --notes-file notes.md

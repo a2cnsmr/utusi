@@ -44,8 +44,9 @@ fi
 swift build -c "$CONFIG" --product Utusi
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/Utusi"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Utusi"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string local.utusi.dev "$APP/Contents/Info.plist"
 plutil -replace CFBundleName -string "utusi dev" "$APP/Contents/Info.plist"
