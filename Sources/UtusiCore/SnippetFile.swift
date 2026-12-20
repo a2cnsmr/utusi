@@ -1,6 +1,6 @@
 import Foundation
 
-/// スニペットの読み込み・書き出しに使う JSON（SPEC 4.8）。Raycast と同じ、name と text を持つ項目の配列
+/// スニペットの読み込み・書き出しに使う JSON（SPEC 4.8）。name と text を持つ項目の配列
 public enum SnippetFile {
     public struct Entry: Hashable, Sendable {
         public let name: String
@@ -53,7 +53,7 @@ public enum SnippetFile {
         return try encoder.encode(snippets.map { Item(name: $0.name, text: $0.body) })
     }
 
-    /// Raycast の変数（{date} や {argument name="x"} など）を含むか。utusi ではただの文字になる
+    /// 他のランチャーアプリで使われる変数（{date} や {argument name="x"} など）を含むか。utusi ではただの文字になる
     public static func hasPlaceholder(_ body: String) -> Bool {
         body.range(of: #"\{(clipboard|cursor|date|time|datetime|day|uuid|random|argument|selection|calculator|browser-tab|snippet)\b[^{}]*\}"#,
                    options: .regularExpression) != nil

@@ -48,7 +48,7 @@ struct SettingsView: View {
                     Button("読み込む…") { run(SnippetTransfer.importFile) }
                     Button("書き出す…") { run(SnippetTransfer.exportFile) }
                 }
-                note(snippetMessage ?? "Raycast から書き出したファイルも読み込めます")
+                note(snippetMessage ?? "name と text を持つ JSON 形式に対応しています")
             }
             Section("クリップボード履歴") {
                 Button("履歴をすべて削除…", role: .destructive) { asksToDelete = true }

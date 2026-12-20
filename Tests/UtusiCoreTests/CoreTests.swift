@@ -65,7 +65,7 @@ func withPasteboard(_ body: (NSPasteboard) throws -> Void) rethrows {
 
 // MARK: - スニペットの読み込みと書き出し
 
-@Test func readsRaycastFile() throws {
+@Test func readsFileFromOtherApps() throws {
     let json = #"""
     [
       {"name": " 挨拶 ", "text": "1行目\n2行目", "keyword": ";hi"},

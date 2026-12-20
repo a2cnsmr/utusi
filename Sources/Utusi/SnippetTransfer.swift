@@ -17,7 +17,7 @@ enum SnippetTransfer {
             contents = try SnippetFile.read(Data(contentsOf: url))
             new = try store.unregistered(contents.entries)
         } catch is SnippetFile.ReadError {
-            return "読み込めませんでした。utusi か Raycast で書き出した JSON ファイルを選んでください"
+            return "読み込めませんでした。対応する形式の JSON ファイルを選んでください"
         } catch {
             return "ファイルを読み込めませんでした"
         }
