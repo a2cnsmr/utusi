@@ -125,7 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     guard let self else { return }
                     if suspend { hotKeys.unregister() } else { _ = hotKeys.register(settings.hotKey) }
                 },
-                deleteAllHistory: { [weak self] in try self?.monitor.deleteAllHistory() })
+                deleteAllHistory: { [weak self] in try self?.monitor.deleteAllHistory() },
+                store: store)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "utusi の設定"
             window.styleMask = [.titled, .closable]

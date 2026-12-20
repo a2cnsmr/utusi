@@ -2,6 +2,7 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
+import UtusiCore
 
 struct SettingsView: View {
     @ObservedObject var settings: Settings
@@ -10,11 +11,13 @@ struct SettingsView: View {
     /// 入力の受付中は、今のショートカットを止める
     let suspendHotKey: (Bool) -> Void
     let deleteAllHistory: () throws -> Void
+    let store: Store
 
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var hotKeyMessage: String?
     @State private var loginMessage: String?
     @State private var historyMessage: String?
+    @State private var snippetMessage: String?
     @State private var asksToDelete = false
 
     var body: some View {
@@ -40,13 +43,20 @@ struct SettingsView: View {
                 }
                 Button("アプリを追加…", action: addApps)
             }
+            Section("スニペット") {
+                HStack {
+                    Button("読み込む…") { run(SnippetTransfer.importFile) }
+                    Button("書き出す…") { run(SnippetTransfer.exportFile) }
+                }
+                note(snippetMessage ?? "Raycast から書き出したファイルも読み込めます")
+            }
             Section("クリップボード履歴") {
                 Button("履歴をすべて削除…", role: .destructive) { asksToDelete = true }
                 if let historyMessage { note(historyMessage) }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 420)
+        .frame(width: 460, height: 520)
         .confirmationDialog("クリップボード履歴をすべて削除しますか？", isPresented: $asksToDelete) {
             Button("すべて削除", role: .destructive) {
                 do {
@@ -64,6 +74,11 @@ struct SettingsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(.callout).foregroundStyle(.secondary)
+    }
+
+    /// 途中でやめた時は、前の表示のままにする
+    private func run(_ transfer: (Store) -> String?) {
+        if let result = transfer(store) { snippetMessage = result }
     }
 
     private func record(_ key: HotKey) {

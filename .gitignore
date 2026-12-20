@@ -57,3 +57,7 @@ DerivedData/
 
 # 開発用の署名（使い捨て証明書）
 /.signing/
+
+# 書き出したスニペット（utusi、Raycast）
+/utusi-snippets-*.json
+/Snippets *.json

@@ -102,6 +102,24 @@ public final class Store: @unchecked Sendable {
         try locked { try db.run("DELETE FROM snippets WHERE id = ?", [.int(id)]) }
     }
 
+    /// 名前と本文が両方同じスニペットがまだないものだけを返す
+    public func unregistered(_ entries: [SnippetFile.Entry]) throws -> [SnippetFile.Entry] {
+        let existing = Set(try snippets().map { SnippetFile.Entry(name: $0.name, body: $0.body) })
+        return entries.filter { !existing.contains($0) }
+    }
+
+    /// まだないものだけを登録し、登録した数を返す。途中で失敗したら、1件も登録しない
+    @discardableResult
+    public func importSnippets(_ entries: [SnippetFile.Entry]) throws -> Int {
+        try locked {
+            try db.transaction {
+                let new = try unregistered(entries)
+                for entry in new { try addSnippet(name: entry.name, body: entry.body) }
+                return new.count
+            }
+        }
+    }
+
     // MARK: 履歴
 
     /// 新しい順。検索中は画像を含めない

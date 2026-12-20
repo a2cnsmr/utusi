@@ -51,8 +51,8 @@ enum DebugSnapshot {
         try checkKeys(panel, store)
 
         let host = NSHostingView(rootView: SettingsView(settings: settings, changeHotKey: { _ in true },
-                                                        suspendHotKey: { _ in }, deleteAllHistory: {}))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 420), styleMask: [.titled],
+                                                        suspendHotKey: { _ in }, deleteAllHistory: {}, store: store))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.contentView = host
         try save(host, "settings")
@@ -122,6 +122,10 @@ enum DebugSnapshot {
         commandDelete()
         check(try store.history().count == count - 1, "⌘⌫ で履歴を1件削除する")
         controller.close()
+
+        // 読み込み前の確認に出す文
+        let contents = try SnippetFile.read(Data(#"[{"name":"a","text":"{date}","keyword":"k"},{"name":"b","text":"b"},{"name":""}]"#.utf8))
+        check(SnippetTransfer.notes(contents, new: [contents.entries[0]]).count == 4, "読み込まないものを、種類ごとに知らせる")
     }
 }
 #endif
