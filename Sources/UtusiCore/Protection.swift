@@ -73,9 +73,13 @@ struct Vault {
 }
 
 /// 保存する値の変換。保護がオフなら、そのまま通す。
-/// `place`（列名やファイル名）も認証に含め、別の場所の値と入れ替えられたら読めないようにする
+/// `place`（列名と行の番号、またはファイル名）も認証に含め、別の場所の値と入れ替えられたら読めないようにする
 struct Codec {
     let keys: Keys?
+    /// 0.3.0 の形式（user_version 2）は行の番号を含まない。読み込んで新しい形式に移す時だけ false
+    var bindsRow = true
+
+    private func place(_ column: String, _ row: Int64) -> String { bindsRow ? "\(column)#\(row)" : column }
 
     func seal(_ data: Data, _ place: String) throws -> Data {
         guard let keys else { return data }
@@ -91,22 +95,22 @@ struct Codec {
         }
     }
 
-    func value(_ text: String?, _ place: String) throws -> SQLValue {
+    func value(_ text: String?, _ column: String, row: Int64) throws -> SQLValue {
         guard let text else { return .null }
-        return keys == nil ? .text(text) : .blob(try seal(Data(text.utf8), place))
+        return keys == nil ? .text(text) : .blob(try seal(Data(text.utf8), place(column, row)))
     }
 
-    func value(_ data: Data?, _ place: String) throws -> SQLValue {
+    func value(_ data: Data?, _ column: String, row: Int64) throws -> SQLValue {
         guard let data else { return .null }
-        return .blob(try seal(data, place))
+        return .blob(try seal(data, place(column, row)))
     }
 
-    func text(_ data: Data?, _ place: String) throws -> String? {
-        try data.map { String(decoding: try open($0, place), as: UTF8.self) }
+    func text(_ data: Data?, _ column: String, row: Int64) throws -> String? {
+        try data.map { String(decoding: try open($0, place(column, row)), as: UTF8.self) }
     }
 
-    func data(_ data: Data?, _ place: String) throws -> Data? {
-        try data.map { try open($0, place) }
+    func data(_ data: Data?, _ column: String, row: Int64) throws -> Data? {
+        try data.map { try open($0, place(column, row)) }
     }
 
     /// 同じ内容を見つけるための値。保護中は鍵がないと計算できず、内容を推測して確かめることもできない
