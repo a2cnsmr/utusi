@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/a2cnsmr/utusi/compare/v0.2.0...v0.3.0) (2026-12-20)
+
+
+### 新機能
+
+* スニペットと履歴をパスワードで保護できるようにする ([#9](https://github.com/a2cnsmr/utusi/issues/9)) ([a4964f7](https://github.com/a2cnsmr/utusi/commit/a4964f72bce82f97fe34b5627a78aba9b0b19024))
+* パネルから ⌘, で設定を開けるようにする ([#7](https://github.com/a2cnsmr/utusi/issues/7)) ([d855b63](https://github.com/a2cnsmr/utusi/commit/d855b636cd45b0d6a3d71063c6890a07038fc82f))
+
 ## [0.2.0](https://github.com/a2cnsmr/utusi/compare/v0.1.1...v0.2.0) (2026-12-20)
 
 
