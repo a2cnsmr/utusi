@@ -54,3 +54,6 @@ DerivedData/
 # ログ・一時ファイル
 *.log
 /tmp/
+
+# 開発用の署名（使い捨て証明書）
+/.signing/

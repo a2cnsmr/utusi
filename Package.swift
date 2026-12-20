@@ -1,0 +1,15 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "Utusi",
+    platforms: [.macOS("26.0")],
+    products: [
+        .executable(name: "Utusi", targets: ["Utusi"]),
+    ],
+    targets: [
+        .target(name: "UtusiCore", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "Utusi", dependencies: ["UtusiCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "UtusiCoreTests", dependencies: ["UtusiCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+    ]
+)
