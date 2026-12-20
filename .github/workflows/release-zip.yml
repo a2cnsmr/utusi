@@ -24,11 +24,13 @@ jobs:
   zip:
     # Package.swift が macOS 26 以降を対象にしているので、macOS 26 の SDK がある環境でビルドする
     runs-on: macos-26
+    # 署名の鍵は Environment「release」に置く。メンテナーが承認するまで、このジョブは始まらず鍵も渡らない
+    environment: release
     env:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.tag }}
 

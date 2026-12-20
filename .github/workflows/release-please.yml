@@ -19,7 +19,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -30,4 +30,5 @@ jobs:
     uses: ./.github/workflows/release-zip.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
+    # 呼び出し先のジョブが Environment「release」の Secrets を読むために必要
     secrets: inherit
