@@ -63,6 +63,56 @@ func withPasteboard(_ body: (NSPasteboard) throws -> Void) rethrows {
     #expect(throws: StoreError.notFound) { try t.store.updateSnippet(Snippet(id: id, name: "x", body: "y")) }
 }
 
+// MARK: - スニペットの読み込みと書き出し
+
+@Test func readsFileFromOtherApps() throws {
+    let json = #"""
+    [
+      {"name": " 挨拶 ", "text": "1行目\n2行目", "keyword": ";hi"},
+      {"name": "挨拶", "text": "1行目\n2行目"},
+      {"name": "日付", "text": "{date}", "tags": ["x"]},
+      {"name": "", "text": "x"}, {"name": "本文なし"}, {"name": "空白", "text": " \n"}
+    ]
+    """#
+    let contents = try SnippetFile.read(Data(json.utf8))
+    #expect(contents.entries == [.init(name: "挨拶", body: "1行目\n2行目"), .init(name: "日付", body: "{date}")])
+    #expect(contents.invalidCount == 3)
+    #expect(contents.keywordCount == 1)
+}
+
+@Test(arguments: ["", "{}", "[1, 2]", "not json", #"{"name": "a", "text": "b"}"#])
+func rejectsOtherFiles(text: String) {
+    #expect(throws: SnippetFile.ReadError.self) { try SnippetFile.read(Data(text.utf8)) }
+}
+
+@Test func exportedFileCanBeImported() throws {
+    let from = try TemporaryStore(), to = try TemporaryStore()
+    try from.store.addSnippet(name: "記号", body: "\"引用\" \\ / 📋\n\t改行とタブ\n")
+    try from.store.addSnippet(name: "同じ名前", body: "1")
+    try from.store.addSnippet(name: "同じ名前", body: "2")
+    try to.store.addSnippet(name: "同じ名前", body: "1")
+    let entries = try SnippetFile.read(SnippetFile.write(from.store.snippets())).entries
+    #expect(try to.store.unregistered(entries).count == 2)
+    #expect(try to.store.importSnippets(entries) == 2)
+    #expect(try to.store.snippets().map(\.body).sorted() == from.store.snippets().map(\.body).sorted())
+    #expect(try to.store.importSnippets(entries) == 0) // もう一度読み込んでも増えない
+}
+
+@Test func failedImportAddsNothing() throws {
+    let t = try TemporaryStore()
+    let db = try Database(path: t.directory.appendingPathComponent("utusi.sqlite3").path)
+    try db.run("CREATE TRIGGER fail BEFORE INSERT ON snippets WHEN NEW.name = 'bad' BEGIN SELECT RAISE(ABORT, 'x'); END")
+    #expect(throws: StoreError.self) {
+        try t.store.importSnippets([.init(name: "good", body: "1"), .init(name: "bad", body: "2")])
+    }
+    #expect(try t.store.snippets().isEmpty)
+}
+
+@Test func findsPlaceholders() {
+    for s in ["{date}", "a {cursor} b", #"{argument name="x"}"#, #"{date format="yyyy"}"#] { #expect(SnippetFile.hasPlaceholder(s)) }
+    for s in ["{dated}", "{ date }", "func f() { date }", "{\"date\": 1}", "plain"] { #expect(!SnippetFile.hasPlaceholder(s)) }
+}
+
 // MARK: - 履歴
 
 @Test func historyKeepsNewest50() throws {
