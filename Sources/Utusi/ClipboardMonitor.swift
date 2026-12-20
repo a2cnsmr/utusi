@@ -38,10 +38,12 @@ final class ClipboardMonitor {
         timer = t
     }
 
-    /// 自分の書き込みは記録しない
-    func write(_ content: ClipContent) {
+    /// 自分の書き込みは記録しない。途中で他のアプリに書き換えられたら、その内容は次の確認で記録する
+    func write(_ content: ClipContent) -> PasteboardWrite {
         poll() // 直前のコピーを取りこぼさない
-        lastChange = PasteboardIO.write(content, to: pasteboard)
+        let written = PasteboardIO.write(content, to: pasteboard)
+        lastChange = written.changeCount
+        return written
     }
 
     /// 記録待ちのものも含めて消す
