@@ -1,0 +1,56 @@
+# AI ツール
+.claude/
+.codex/
+
+# 調査レポート
+/reports/
+
+# macOS
+.DS_Store
+._*
+
+# エディタ
+.vscode/
+.idea/
+*.swp
+*~
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+*.xcresult
+*.xcarchive
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# ビルド成果物・配布物
+/build/
+/dist/
+*.app
+*.dSYM/
+*.dSYM.zip
+*.dmg
+*.pkg
+
+# 機密情報（環境変数・署名用の鍵と証明書）
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# ローカルDB（クリップボード履歴が含まれうる）
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+
+# ログ・一時ファイル
+*.log
+/tmp/
