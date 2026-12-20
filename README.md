@@ -38,7 +38,7 @@ pick an item, and paste it right where you were typing.
 
 - 一度開こうとした後、「システム設定」→「プライバシーとセキュリティ」→「このまま開く」を選ぶ
 
-  <img src="Resources/mac_privacy_security_setting.png" width="726" alt="システム設定の「プライバシーとセキュリティ」。utusi.app がブロックされたという表示の右に「このまま開く」ボタンがある">
+  <img src="docs/images/mac_privacy_security_setting.png" width="726" alt="システム設定の「プライバシーとセキュリティ」。utusi.app がブロックされたという表示の右に「このまま開く」ボタンがある">
 
 - ターミナルで `xattr -dr com.apple.quarantine /Applications/utusi.app` を実行する
 
