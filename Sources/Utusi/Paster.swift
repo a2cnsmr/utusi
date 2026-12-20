@@ -15,14 +15,19 @@ enum Paster {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
 
-    /// 内容は先にクリップボードへ書き込んでおく。送れない時はコピーだけになる
-    static func paste(into caller: NSRunningApplication?) {
+    /// 内容は先にクリップボードへ書き込んでおく。送れない時はコピーだけになる。
+    /// `change` は書き込んだ時の番号。変わっていたら、別の内容をペーストしないよう送らない
+    static func paste(into caller: NSRunningApplication?, change: Int) {
         guard isAllowed else {
             Toast.show("コピーしました（自動でペーストするには、アクセシビリティの許可が必要です）")
             return
         }
         // パネルが閉じて、呼び出し元の入力欄にキー入力が戻るのを待つ
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            guard NSPasteboard.general.changeCount == change else {
+                Toast.show("クリップボードが書き換えられたため、ペーストしませんでした")
+                return
+            }
             guard let caller, !caller.isTerminated,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == caller.processIdentifier else {
                 Toast.show("コピーしました")

@@ -222,10 +222,14 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
     }
 
     private func paste(_ content: ClipContent) {
-        monitor.write(content)
+        let written = monitor.write(content)
+        guard written.isComplete else {
+            say("クリップボードに書き込めませんでした。もう一度お試しください")
+            return
+        }
         let target = caller
         close()
-        Paster.paste(into: target)
+        Paster.paste(into: target, change: written.changeCount)
     }
 
     // MARK: 削除
