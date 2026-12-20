@@ -37,6 +37,9 @@ pick an item, and paste it right where you were typing.
 次のどちらかで開いてください。**新しい版に更新するたびに、この手順が必要です。**
 
 - 一度開こうとした後、「システム設定」→「プライバシーとセキュリティ」→「このまま開く」を選ぶ
+
+  <img src="docs/images/mac_privacy_security_setting.png" width="726" alt="システム設定の「プライバシーとセキュリティ」。utusi.app がブロックされたという表示の右に「このまま開く」ボタンがある">
+
 - ターミナルで `xattr -dr com.apple.quarantine /Applications/utusi.app` を実行する
 
 ### アクセシビリティの許可
