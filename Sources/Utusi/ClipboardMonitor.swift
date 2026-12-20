@@ -24,7 +24,10 @@ final class ClipboardMonitor {
         self.settings = settings
     }
 
+    /// 始める前にコピーされていた内容は記録しない
     func start() {
+        guard timer == nil else { return }
+        lastChange = pasteboard.changeCount
         noteFrontmost()
         activation = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main

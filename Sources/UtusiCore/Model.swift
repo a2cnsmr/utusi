@@ -35,7 +35,7 @@ public enum ClipContent: Equatable, Sendable {
 public struct HistoryItem: Equatable, Identifiable, Sendable {
     public enum Kind: Equatable, Sendable {
         case text(preview: String)
-        case image(width: Int, height: Int, thumbnail: URL)
+        case image(width: Int, height: Int)
     }
     public let id: Int64
     public let kind: Kind

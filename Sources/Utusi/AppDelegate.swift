@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var panel: PanelController!
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
+    private var unlockWindow: NSWindow?
+    private var protection: Protection!
     private var checkingForUpdates = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -19,16 +21,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         } catch {
             return failToOpen(error)
         }
+        protection = Protection(store: store)
         monitor = ClipboardMonitor(store: store, settings: settings)
         panel = PanelController(store: store, monitor: monitor)
         panel.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         NSApp.mainMenu = Self.mainMenu()
         setUpStatusItem()
-        hotKeys.onPress = { [weak self] in self?.panel.toggle() }
-        monitor.start()
+        hotKeys.onPress = { [weak self] in
+            guard let self, canUseData() else { return }
+            panel.toggle()
+        }
+        if !isLocked { monitor.start() }
         if !settings.didExplainAccessibility, !Paster.isAllowed { explainAccessibility() }
         settings.didExplainAccessibility = true
         if !hotKeys.register(settings.hotKey) { warnHotKey() }
+        if isLocked { showUnlock() }
+    }
+
+    // MARK: ロック
+
+    private var isLocked: Bool { protection.state == .locked }
+
+    /// ロック中なら入力画面を出す。暗号化の処理中は何もしない
+    private func canUseData() -> Bool {
+        guard store != nil else { return false }
+        if isLocked {
+            showUnlock()
+            return false
+        }
+        return !protection.isBusy
+    }
+
+    private func showUnlock() {
+        if unlockWindow == nil {
+            let view = UnlockView(protection: protection, onUnlock: { [weak self] in
+                guard let self else { return }
+                monitor.start()
+                updateStatusIcon()
+                unlockWindow?.close()
+            }, onLater: { [weak self] in self?.unlockWindow?.close() })
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = "utusi"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            unlockWindow = window
+        }
+        AppFocus.take()
+        unlockWindow?.makeKeyAndOrderFront(nil)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -68,7 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func updateStatusIcon() {
-        statusItem.button?.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "utusi")
+        statusItem.button?.image = isLocked
+            ? NSImage(systemSymbolName: "lock.doc", accessibilityDescription: "utusi（ロック中）")
+            : NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "utusi")
         statusItem.button?.appearsDisabled = settings.isPaused
     }
 
@@ -77,7 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         func add(_ title: String, _ action: Selector, key: String = "") {
             menu.addItem(withTitle: title, action: action, keyEquivalent: key).target = self
         }
-        add("パネルを開く（\(settings.hotKey.label)）", #selector(openPanel(_:)))
+        if isLocked { add("ロックを解除…", #selector(openPanel(_:))) }
+        else { add("パネルを開く（\(settings.hotKey.label)）", #selector(openPanel(_:))) }
         add(settings.isPaused ? "記録を再開" : "記録を一時停止", #selector(togglePause(_:)))
         if !Paster.isAllowed { add("自動ペーストを許可…", #selector(allowPaste(_:))) }
         menu.addItem(.separator())
@@ -106,7 +150,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return main
     }
 
-    @objc private func openPanel(_ sender: Any?) { panel.open() }
+    @objc private func openPanel(_ sender: Any?) {
+        if canUseData() { panel.open() }
+    }
 
     @objc private func togglePause(_ sender: Any?) {
         settings.isPaused.toggle()
@@ -118,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // MARK: 設定
 
     @objc private func openSettings(_ sender: Any?) {
-        guard store != nil else { return }
+        guard canUseData() || protection?.isBusy == true else { return }
         if settingsWindow == nil {
             let view = SettingsView(
                 settings: settings,
@@ -128,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     if suspend { hotKeys.unregister() } else { _ = hotKeys.register(settings.hotKey) }
                 },
                 deleteAllHistory: { [weak self] in try self?.monitor.deleteAllHistory() },
-                store: store)
+                store: store, protection: protection)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "utusi の設定"
             window.styleMask = [.titled, .closable]
@@ -142,6 +188,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func windowWillClose(_ notification: Notification) {
+        // 次に開いた時に、入力の途中の内容を残さない
+        if notification.object as? NSWindow === unlockWindow { unlockWindow = nil }
         // キーの入力待ちのまま閉じても、ショートカットを元に戻す
         settingsWindow?.makeFirstResponder(nil)
         focus.giveBack()

@@ -12,12 +12,15 @@ struct SettingsView: View {
     let suspendHotKey: (Bool) -> Void
     let deleteAllHistory: () throws -> Void
     let store: Store
+    @ObservedObject var protection: Protection
 
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var hotKeyMessage: String?
     @State private var loginMessage: String?
     @State private var historyMessage: String?
     @State private var snippetMessage: String?
+    @State private var passwordPurpose: PasswordSheet.Purpose?
+    @State private var protectionMessage: String?
     @State private var asksToDelete = false
 
     var body: some View {
@@ -43,10 +46,20 @@ struct SettingsView: View {
                 }
                 Button("アプリを追加…", action: addApps)
             }
+            Section("保護") {
+                Toggle("パスワードで保護", isOn: Binding(
+                    get: { protection.state != .off },
+                    set: { passwordPurpose = $0 ? .turnOn : .turnOff }))
+                if protection.state != .off { Button("パスワードを変更…") { passwordPurpose = .change } }
+                note(protectionMessage ?? "スニペットと履歴を暗号化し、起動した時にパスワードを求めます")
+            }
             Section("スニペット") {
                 HStack {
                     Button("読み込む…") { run(SnippetTransfer.importFile) }
-                    Button("書き出す…") { run(SnippetTransfer.exportFile) }
+                    Button("書き出す…") {
+                        // 席を外した間に、他の人が書き出すのを防ぐ
+                        if protection.state == .off { run(SnippetTransfer.exportFile) } else { passwordPurpose = .export }
+                    }
                 }
                 note(snippetMessage ?? "name と text を持つ JSON 形式に対応しています")
             }
@@ -56,7 +69,10 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 520)
+        .frame(width: 460, height: 660)
+        .sheet(item: $passwordPurpose) { purpose in
+            PasswordSheet(purpose: purpose, protection: protection, onDone: { finish(purpose) }, onCancel: { passwordPurpose = nil })
+        }
         .confirmationDialog("クリップボード履歴をすべて削除しますか？", isPresented: $asksToDelete) {
             Button("すべて削除", role: .destructive) {
                 do {
@@ -74,6 +90,18 @@ struct SettingsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(.callout).foregroundStyle(.secondary)
+    }
+
+    private func finish(_ purpose: PasswordSheet.Purpose) {
+        passwordPurpose = nil
+        switch purpose {
+        case .turnOn: protectionMessage = "保護をオンにしました"
+        case .change: protectionMessage = "パスワードを変更しました"
+        case .turnOff: protectionMessage = "保護をオフにしました"
+        case .export:
+            // 入力画面が閉じてから、保存先を選ぶ画面を出す
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { run(SnippetTransfer.exportFile) }
+        }
     }
 
     /// 途中でやめた時は、前の表示のままにする

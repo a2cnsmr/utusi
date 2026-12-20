@@ -35,7 +35,8 @@ final class KeyPanel: NSPanel {
 struct PanelRow {
     enum Icon {
         case symbol(String)
-        case file(URL)
+        /// 一覧に出す時に読み込む
+        case image(() -> Data?)
     }
     let id: Int64
     let icon: Icon
@@ -116,9 +117,9 @@ final class RowView: NSTableCellView {
             icon.imageScaling = .scaleNone
             icon.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
-        case .file(let url):
+        case .image(let load):
             icon.imageScaling = .scaleProportionallyUpOrDown
-            icon.image = NSImage(contentsOf: url)
+            icon.image = load().flatMap(NSImage.init(data:))
         }
     }
 }
