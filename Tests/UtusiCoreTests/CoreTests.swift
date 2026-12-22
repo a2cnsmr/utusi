@@ -35,6 +35,16 @@ func bitmap(_ width: Int, _ height: Int) -> NSBitmapImageRep {
 }
 func png(_ width: Int, _ height: Int) -> Data { bitmap(width, height).representation(using: .png, properties: [:])! }
 
+/// SQL として解釈されると、エラーになるか、別の値が保存されるか、他の行まで変わる文字列
+let sqlLikeTexts = [
+    "'); DROP TABLE snippets; DROP TABLE history; --",
+    "' OR '1'='1",
+    "' || (SELECT COUNT(*) FROM sqlite_master) || '",
+    "x' WHERE 1 --",
+    "\"; DELETE FROM history; --",
+    "?1 :name @name $name % _ \\ /* */",
+]
+
 /// ユーザーのクリップボードには触らない
 func withPasteboard(_ body: (NSPasteboard) throws -> Void) rethrows {
     let pb = NSPasteboard.withUniqueName()
@@ -61,6 +71,27 @@ func withPasteboard(_ body: (NSPasteboard) throws -> Void) rethrows {
     try t.store.deleteSnippet(id: id)
     #expect(try t.store.snippets().map(\.name) == ["Address"])
     #expect(throws: StoreError.notFound) { try t.store.updateSnippet(Snippet(id: id, name: "x", body: "y")) }
+}
+
+@Test(arguments: sqlLikeTexts)
+func snippetIsNotTreatedAsSQL(text: String) throws {
+    let t = try TemporaryStore()
+    let other = Snippet(id: try t.store.addSnippet(name: "other", body: "そのまま"), name: "other", body: "そのまま")
+    let id = try t.store.addSnippet(name: text, body: text)
+    #expect(try t.store.snippets(matching: text) == [Snippet(id: id, name: text, body: text)])
+
+    let edited = Snippet(id: id, name: text + "2", body: text + "2")
+    try t.store.updateSnippet(edited)
+    #expect(try t.store.importSnippets([.init(name: text, body: text)]) == 1)
+    try t.reopen()
+    let all = try t.store.snippets()
+    #expect(all.count == 3)
+    #expect(all.contains(other))
+    #expect(all.contains(edited))
+    #expect(all.contains { $0.name == text && $0.body == text })
+
+    try t.store.deleteSnippet(id: id)
+    #expect(try t.store.snippets().count == 2)
 }
 
 @Test func recentlyUsedSnippetsComeFirst() throws {
@@ -186,6 +217,24 @@ func rejectsOtherFiles(text: String) {
     let t = try TemporaryStore()
     _ = try t.store.addText(TextClip(plain: String(repeating: "x", count: 1000) + "needle"))
     #expect(try t.store.history(matching: "needle").count == 1)
+}
+
+@Test(arguments: sqlLikeTexts)
+func historyIsNotTreatedAsSQL(text: String) throws {
+    let t = try TemporaryStore()
+    _ = try t.store.addText(TextClip(plain: "other"))
+    let clip = TextClip(plain: text, rtf: Data(text.utf8), html: Data(text.utf8))
+    #expect(try t.store.addText(clip) == .added)
+    #expect(try t.store.addText(clip) == .movedToTop)
+    try t.reopen()
+    #expect(try t.previews == [text, "other"])
+    let found = try t.store.history(matching: text)
+    #expect(found.count == 1)
+    let id = try #require(found.first?.id)
+    #expect(try t.store.content(ofHistory: id) == .text(clip))
+
+    try t.store.deleteHistory(id: id)
+    #expect(try t.previews == ["other"])
 }
 
 @Test func deletingHistoryRemovesFilesButKeepsSnippets() throws {
