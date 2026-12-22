@@ -159,7 +159,7 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
 
     private func row(_ s: Snippet) -> PanelRow {
         PanelRow(id: s.id, icon: .symbol("text.quote"), title: s.name, detail: Self.oneLine(s.body)) { [weak self] in
-            self?.paste(.text(TextClip(plain: s.body)))
+            self?.pasteSnippet(s)
         }
     }
 
@@ -221,12 +221,20 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         }
     }
 
-    private func paste(_ content: ClipContent) {
+    private func pasteSnippet(_ s: Snippet) {
+        paste(.text(TextClip(plain: s.body))) { [store] in
+            // 並び順のためだけの記録なので、失敗してもペーストは続ける
+            try? store.markSnippetUsed(id: s.id)
+        }
+    }
+
+    private func paste(_ content: ClipContent, onWritten: () -> Void = {}) {
         let written = monitor.write(content)
         guard written.isComplete else {
             say("クリップボードに書き込めませんでした。もう一度お試しください")
             return
         }
+        onWritten()
         let target = caller
         close()
         Paster.paste(into: target, change: written.changeCount)

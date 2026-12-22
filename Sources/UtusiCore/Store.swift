@@ -9,6 +9,12 @@ public final class Store: @unchecked Sendable {
         case tooLarge(bytes: Int, limit: Int)
     }
 
+    public enum SnippetOrder: Sendable {
+        /// 最近使った順。使っていないものは、その下に名前順
+        case recentlyUsed
+        case name
+    }
+
     /// 保護がオフなら 1、オンなら 3（vault がある）。古い版のアプリは、知らない番号のデータを開かない。
     /// 2 は 0.3.0 の保護の形式で、ロックを解除した時に 3 へ移す
     private static let plainVersion = 1
@@ -44,7 +50,7 @@ public final class Store: @unchecked Sendable {
         db = try Self.open(directory.appendingPathComponent("utusi.sqlite3"))
         let version = try Self.version(of: db)
         guard version <= Self.protectedVersion else { throw StoreError.newerSchema(version) }
-        if version == 0 { try Self.createTables(in: db, vault: nil) }
+        if version == 0 { try Self.createTables(in: db, vault: nil) } else { try Self.addMissingColumns(in: db) }
         codec = version >= Self.unboundVersion ? nil : Codec(keys: nil)
         // 変換の途中で終了した時の残り。切り替え前なら元のデータが、切り替え後なら新しいデータが使われる
         removePending()
@@ -71,7 +77,7 @@ public final class Store: @unchecked Sendable {
                 CREATE TABLE snippets (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL, body TEXT NOT NULL,
-                    created_at REAL NOT NULL, updated_at REAL NOT NULL)
+                    created_at REAL NOT NULL, updated_at REAL NOT NULL, used_at REAL)
                 """)
             // seq が大きいほど新しい。時計が戻っても順序が崩れないよう、日時では並べない
             try db.run("""
@@ -91,18 +97,29 @@ public final class Store: @unchecked Sendable {
         }
     }
 
+    /// 0.3.2 までのデータには、使用日時の列がない。
+    /// 前の版は列名を指定して読み書きするので、足した後も開ける。そのため user_version は変えない
+    private static func addMissingColumns(in db: Database) throws {
+        var columns = Set<String>()
+        try db.query("PRAGMA table_info(snippets)") { columns.insert($0.text(1) ?? "") }
+        if !columns.contains("used_at") { try db.run("ALTER TABLE snippets ADD COLUMN used_at REAL") }
+    }
+
     // MARK: スニペット
 
-    /// 名前順
-    public func snippets(matching query: String = "") throws -> [Snippet] {
+    public func snippets(matching query: String = "", order: SnippetOrder = .recentlyUsed) throws -> [Snippet] {
         try unlocked { codec in
             var result: [Snippet] = []
-            try db.query("SELECT id, name, body FROM snippets") {
+            var usedAt: [Int64: Double] = [:]
+            try db.query("SELECT id, name, body, used_at FROM snippets") {
                 let s = Snippet(id: $0.int(0), name: try codec.text($0.data(1), "snippets.name", row: $0.int(0)) ?? "",
                                 body: try codec.text($0.data(2), "snippets.body", row: $0.int(0)) ?? "")
                 if matches(query, in: s.name) || matches(query, in: s.body) { result.append(s) }
+                if order == .recentlyUsed { usedAt[s.id] = $0.optionalReal(3) }
             }
             return result.sorted {
+                let a = usedAt[$0.id] ?? -.infinity, b = usedAt[$1.id] ?? -.infinity
+                if a != b { return a > b }
                 let order = $0.name.localizedStandardCompare($1.name)
                 return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
             }
@@ -128,6 +145,13 @@ public final class Store: @unchecked Sendable {
                           codec.value(snippet.body, "snippets.body", row: snippet.id),
                           .real(Date().timeIntervalSince1970), .int(snippet.id)]) { _ in found = true }
             guard found else { throw StoreError.notFound }
+        }
+    }
+
+    /// ペーストした時に呼ぶ
+    public func markSnippetUsed(id: Int64, at date: Date = Date()) throws {
+        try unlocked { _ in
+            try db.run("UPDATE snippets SET used_at = ? WHERE id = ?", [.real(date.timeIntervalSince1970), .int(id)])
         }
     }
 
@@ -363,9 +387,9 @@ public final class Store: @unchecked Sendable {
         try Self.createTables(in: target, vault: vault)
         try target.transaction {
             for s in try snippetRows(db, old) {
-                try target.run("INSERT INTO snippets (id, name, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                try target.run("INSERT INTO snippets (id, name, body, created_at, updated_at, used_at) VALUES (?, ?, ?, ?, ?, ?)",
                                [.int(s.id), new.value(s.name, "snippets.name", row: s.id), new.value(s.body, "snippets.body", row: s.id),
-                                .real(s.created), .real(s.updated)])
+                                .real(s.created), .real(s.updated), s.used.map(SQLValue.real) ?? .null])
             }
             for id in try historyIDs(db) {
                 guard let h = try historyRow(id, db, old) else { continue }
@@ -410,7 +434,7 @@ public final class Store: @unchecked Sendable {
     }
 
     private struct SnippetRow: Equatable {
-        let id: Int64, name: String?, body: String?, created: Double, updated: Double
+        let id: Int64, name: String?, body: String?, created: Double, updated: Double, used: Double?
     }
 
     private struct HistoryRow: Equatable {
@@ -420,9 +444,10 @@ public final class Store: @unchecked Sendable {
 
     private func snippetRows(_ db: Database, _ codec: Codec) throws -> [SnippetRow] {
         var rows: [SnippetRow] = []
-        try db.query("SELECT id, name, body, created_at, updated_at FROM snippets ORDER BY id") {
+        try db.query("SELECT id, name, body, created_at, updated_at, used_at FROM snippets ORDER BY id") {
             rows.append(SnippetRow(id: $0.int(0), name: try codec.text($0.data(1), "snippets.name", row: $0.int(0)),
-                                   body: try codec.text($0.data(2), "snippets.body", row: $0.int(0)), created: $0.real(3), updated: $0.real(4)))
+                                   body: try codec.text($0.data(2), "snippets.body", row: $0.int(0)), created: $0.real(3), updated: $0.real(4),
+                                   used: $0.optionalReal(5)))
         }
         return rows
     }

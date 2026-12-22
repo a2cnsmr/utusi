@@ -110,6 +110,7 @@ final class Database {
 
         func int(_ i: Int32) -> Int64 { sqlite3_column_int64(statement, i) }
         func real(_ i: Int32) -> Double { sqlite3_column_double(statement, i) }
+        func optionalReal(_ i: Int32) -> Double? { sqlite3_column_type(statement, i) == SQLITE_NULL ? nil : real(i) }
         func text(_ i: Int32) -> String? { bytes(i).map { String(decoding: $0, as: UTF8.self) } }
         func data(_ i: Int32) -> Data? { bytes(i).map { Data($0) } }
 
