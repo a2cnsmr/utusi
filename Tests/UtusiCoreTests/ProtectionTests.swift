@@ -21,7 +21,9 @@ extension TemporaryStore {
 
     func fill() throws {
         try store.addSnippet(name: "名前-\(secret)", body: "本文\n\(secret)")
-        try store.addSnippet(name: "b", body: "2")
+        // 名前順では後になるものを先頭にし、変換で使用日時が失われたら順序の違いで分かるようにする
+        try store.markSnippetUsed(id: store.addSnippet(name: "b", body: "2"))
+        try store.markSnippetUsed(id: store.addSnippet(name: "名前2", body: "3"))
         _ = try store.addText(TextClip(plain: secret, rtf: Data("rtf-\(secret)".utf8), html: Data("html-\(secret)".utf8)))
         _ = try store.addImage(png(9, 7))
         _ = try store.addText(TextClip(plain: "最後"))
@@ -275,6 +277,24 @@ func failureKeepsTheOriginal(turningOn: Bool) throws {
 @Test func passwordRules() {
     #expect(!PasswordRule.accepts("12345678901"))
     #expect(PasswordRule.accepts("123456789012"))
+}
+
+/// 0.3.2 までのデータ（使用日時の列がない）を開いて、そのまま使える
+@Test(arguments: [false, true])
+func dataWithoutUsedAtOpens(protected: Bool) throws {
+    let t = try TemporaryStore()
+    let a = Snippet(id: try t.store.addSnippet(name: "a", body: "1"), name: "a", body: "1")
+    let b = Snippet(id: try t.store.addSnippet(name: "b", body: "2"), name: "b", body: "2")
+    if protected { try t.store.protect(password: password) }
+    try Database(path: t.databasePath).run("ALTER TABLE snippets DROP COLUMN used_at")
+    let version = try t.version()
+
+    try t.reopen()
+    if protected { #expect(try t.store.unlock(password: password)) }
+    #expect(try t.store.snippets() == [a, b])
+    try t.store.markSnippetUsed(id: b.id)
+    #expect(try t.store.snippets() == [b, a])
+    #expect(try t.version() == version) // 前の版のアプリでも開ける
 }
 
 @Test func olderDataOpensWithoutChange() throws {

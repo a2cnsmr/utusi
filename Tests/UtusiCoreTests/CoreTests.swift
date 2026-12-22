@@ -63,6 +63,29 @@ func withPasteboard(_ body: (NSPasteboard) throws -> Void) rethrows {
     #expect(throws: StoreError.notFound) { try t.store.updateSnippet(Snippet(id: id, name: "x", body: "y")) }
 }
 
+@Test func recentlyUsedSnippetsComeFirst() throws {
+    let t = try TemporaryStore()
+    let ids = try ["a", "b", "c", "d"].map { try t.store.addSnippet(name: $0, body: "x") }
+    func names(_ order: Store.SnippetOrder = .recentlyUsed) throws -> String { try t.store.snippets(order: order).map(\.name).joined() }
+    #expect(try names() == "abcd")
+
+    // マイクロ秒の差も区別する
+    let now = Date().timeIntervalSince1970
+    try t.store.markSnippetUsed(id: ids[2], at: Date(timeIntervalSince1970: now))
+    try t.store.markSnippetUsed(id: ids[3], at: Date(timeIntervalSince1970: now + 0.000_002))
+    #expect(try names() == "dcab")
+    try t.store.markSnippetUsed(id: ids[2], at: Date(timeIntervalSince1970: now + 0.000_004))
+    #expect(try names() == "cdab")
+
+    // 編集と登録では、使ったことにならない
+    try t.store.updateSnippet(Snippet(id: ids[1], name: "b", body: "xy"))
+    try t.store.addSnippet(name: "e", body: "z")
+    try t.reopen()
+    #expect(try names() == "cdabe")
+    #expect(try t.store.snippets(matching: "x").map(\.name) == ["c", "d", "a", "b"])
+    #expect(try names(.name) == "abcde")
+}
+
 // MARK: - スニペットの読み込みと書き出し
 
 @Test func readsFileFromOtherApps() throws {

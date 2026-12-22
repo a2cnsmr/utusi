@@ -51,7 +51,7 @@ enum SnippetTransfer {
 
     static func exportFile(from store: Store) -> String? {
         do {
-            let snippets = try store.snippets()
+            let snippets = try store.snippets(order: .name)
             guard !snippets.isEmpty else { return "書き出すスニペットがありません" }
             let data = try SnippetFile.write(snippets)
             let save = NSSavePanel()
