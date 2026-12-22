@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/a2cnsmr/utusi/compare/v0.3.2...v0.4.0) (2026-12-22)
+
+
+### 新機能
+
+* スニペットを最近使った順に並べる ([#17](https://github.com/a2cnsmr/utusi/issues/17)) ([d73387f](https://github.com/a2cnsmr/utusi/commit/d73387f165a394b031de998ccbb7e776e5de8141))
+
 ## [0.3.2](https://github.com/a2cnsmr/utusi/compare/v0.3.1...v0.3.2) (2026-12-20)
 
 
