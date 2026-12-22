@@ -7,7 +7,7 @@
   <key>CFBundleIdentifier</key><string>local.utusi.app</string>
   <key>CFBundleExecutable</key><string>Utusi</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3.2</string> <!-- x-release-please-version -->
+  <key>CFBundleShortVersionString</key><string>0.4.0</string> <!-- x-release-please-version -->
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleDevelopmentRegion</key><string>ja</string>
