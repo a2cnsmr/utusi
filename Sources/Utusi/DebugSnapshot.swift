@@ -122,6 +122,16 @@ enum DebugSnapshot {
         esc()
         check(controller.screen == .root, "Esc で最初の画面に戻る")
 
+        // 名前順では最後になるものを使ったことにして、一覧の先頭に出るかを見る
+        let recent = try store.addSnippet(name: "んん recent", body: "x")
+        check(try store.snippets().last?.id == recent, "使っていないスニペットは名前順に並ぶ")
+        try store.markSnippetUsed(id: recent)
+        controller.show(.snippets)
+        commandDelete()
+        enter()
+        check(try !store.snippets().contains { $0.id == recent }, "最近使ったスニペットが一覧の先頭に出る")
+        controller.show(.root)
+
         key(125, "\u{F701}", [.function, .numericPad])
         key(125, "\u{F701}", [.function, .numericPad])
         enter()
