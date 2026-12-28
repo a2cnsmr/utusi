@@ -6,6 +6,8 @@ let package = Package(
     platforms: [.macOS("26.0")],
     products: [
         .executable(name: "Utusi", targets: ["Utusi"]),
+        // 他のアプリ（hassha）からも使う
+        .library(name: "UtusiCore", targets: ["UtusiCore"]),
     ],
     targets: [
         .target(name: "UtusiCore", swiftSettings: [.swiftLanguageMode(.v5)]),

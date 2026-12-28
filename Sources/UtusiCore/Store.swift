@@ -23,10 +23,11 @@ public final class Store: @unchecked Sendable {
     private static let previewLength = 300
 
     private let directory: URL
+    private let databaseName: String
     private let images: URL
     private let thumbnails: URL
-    private var databaseURL: URL { directory.appendingPathComponent("utusi.sqlite3") }
-    private var pendingURL: URL { directory.appendingPathComponent("utusi.sqlite3.new") }
+    private var databaseURL: URL { directory.appendingPathComponent(databaseName) }
+    private var pendingURL: URL { directory.appendingPathComponent(databaseName + ".new") }
 
     private var db: Database
     /// 入力待ちの間は nil
@@ -37,8 +38,10 @@ public final class Store: @unchecked Sendable {
     var willSwitch: () throws -> Void = {}
     var didSwitch: () -> Void = {}
 
-    public init(directory: URL) throws {
+    /// - Parameter databaseName: データベースのファイル名。他のアプリから使う時に変えられる
+    public init(directory: URL, databaseName: String = "utusi.sqlite3") throws {
         self.directory = directory
+        self.databaseName = databaseName
         images = directory.appendingPathComponent("clipboard/images", isDirectory: true)
         thumbnails = directory.appendingPathComponent("clipboard/thumbnails", isDirectory: true)
         let fm = FileManager.default
@@ -47,7 +50,7 @@ public final class Store: @unchecked Sendable {
             try fm.createDirectory(at: d, withIntermediateDirectories: true, attributes: onlyOwner)
         }
         try fm.setAttributes(onlyOwner, ofItemAtPath: directory.path)
-        db = try Self.open(directory.appendingPathComponent("utusi.sqlite3"))
+        db = try Self.open(directory.appendingPathComponent(databaseName))
         let version = try Self.version(of: db)
         guard version <= Self.protectedVersion else { throw StoreError.newerSchema(version) }
         if version == 0 { try Self.createTables(in: db, vault: nil) } else { try Self.addMissingColumns(in: db) }

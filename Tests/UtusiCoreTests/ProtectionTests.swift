@@ -301,3 +301,19 @@ func dataWithoutUsedAtOpens(protected: Bool) throws {
     let t = try TemporaryStore()
     #expect(try t.version() == 1) // 保護を使わなければ、前の版のアプリでも開ける
 }
+
+/// 他のアプリ（hassha）が別のファイル名で使っても、保護の切り替えまで同じように動く
+@Test func databaseNameCanBeChanged() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try Store(directory: directory, databaseName: "other.sqlite3")
+    try store.addSnippet(name: "名前", body: "本文")
+    try store.protect(password: password)
+
+    let reopened = try Store(directory: directory, databaseName: "other.sqlite3")
+    #expect(try reopened.unlock(password: password))
+    #expect(try reopened.snippets().map(\.body) == ["本文"])
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    #expect(files.contains("other.sqlite3"))
+    #expect(!files.contains { $0.hasPrefix("utusi.sqlite3") })
+}
