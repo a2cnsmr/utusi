@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return failToOpen(error)
         }
         protection = Protection(store: store)
-        monitor = ClipboardMonitor(store: store, settings: settings)
+        monitor = ClipboardMonitor(store: store, isPaused: { [settings] in settings.isPaused }, excludedApps: { [settings] in settings.excludedApps })
         panel = PanelController(store: store, monitor: monitor)
         panel.onOpenSettings = { [weak self] in self?.openSettings(nil) }
         NSApp.mainMenu = Self.mainMenu()
