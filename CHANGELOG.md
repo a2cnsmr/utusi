@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/a2cnsmr/utusi/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+
+### 新機能
+
+* クリップボードの記録とペーストを他のアプリから使えるようにする ([#22](https://github.com/a2cnsmr/utusi/issues/22)) ([b062c63](https://github.com/a2cnsmr/utusi/commit/b062c6308809c7afbf96406175c0ff9d33f8061b))
+
 ## [0.5.0](https://github.com/a2cnsmr/utusi/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 
