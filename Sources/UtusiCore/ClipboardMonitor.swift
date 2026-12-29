@@ -1,15 +1,15 @@
 import AppKit
-import UtusiCore
 
 /// クリップボードの変化を見て履歴に記録する（SPEC 4.4, 6）
-final class ClipboardMonitor {
+public final class ClipboardMonitor {
     /// 履歴が変わった時、お知らせが変わった時に呼ぶ（メインスレッド）
-    var onChange: () -> Void = {}
+    public var onChange: () -> Void = {}
     /// 最後のコピーを記録できなかった理由。次に記録できたら消える
-    private(set) var notice: String?
+    public private(set) var notice: String?
 
     private let store: Store
-    private let settings: Settings
+    private let isPaused: () -> Bool
+    private let excludedApps: () -> [String]
     private let pasteboard = NSPasteboard.general
     private var lastChange = NSPasteboard.general.changeCount
     private var timer: Timer?
@@ -19,13 +19,17 @@ final class ClipboardMonitor {
     /// 画像の変換などで画面を止めないよう、記録は別のスレッドで順番に行う
     private let queue = DispatchQueue(label: "utusi.record", qos: .utility)
 
-    init(store: Store, settings: Settings) {
+    /// - Parameters:
+    ///   - isPaused: 記録を一時停止しているか。確認のたびに呼ぶ
+    ///   - excludedApps: 記録しないアプリの Bundle ID。確認のたびに呼ぶ
+    public init(store: Store, isPaused: @escaping () -> Bool, excludedApps: @escaping () -> [String]) {
         self.store = store
-        self.settings = settings
+        self.isPaused = isPaused
+        self.excludedApps = excludedApps
     }
 
     /// 始める前にコピーされていた内容は記録しない
-    func start() {
+    public func start() {
         guard timer == nil else { return }
         lastChange = pasteboard.changeCount
         noteFrontmost()
@@ -39,7 +43,7 @@ final class ClipboardMonitor {
     }
 
     /// 自分の書き込みは記録しない。途中で他のアプリに書き換えられたら、その内容は次の確認で記録する
-    func write(_ content: ClipContent) -> PasteboardWrite {
+    public func write(_ content: ClipContent) -> PasteboardWrite {
         poll() // 直前のコピーを取りこぼさない
         let written = PasteboardIO.write(content, to: pasteboard)
         lastChange = written.changeCount
@@ -47,7 +51,7 @@ final class ClipboardMonitor {
     }
 
     /// 記録待ちのものも含めて消す
-    func deleteAllHistory() throws {
+    public func deleteAllHistory() throws {
         try queue.sync { try store.deleteAllHistory() }
         notice = nil
         onChange()
@@ -63,8 +67,8 @@ final class ClipboardMonitor {
         noteFrontmost()
         guard pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
-        guard !settings.isPaused else { return }
-        let excluded = settings.excludedApps
+        guard !isPaused() else { return }
+        let excluded = excludedApps()
         guard apps.union(recentApps).isDisjoint(with: excluded) else { return }
         if !excluded.isEmpty, let source = PasteboardIO.declaredSource(pasteboard), excluded.contains(source) { return }
 

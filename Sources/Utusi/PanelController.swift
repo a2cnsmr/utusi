@@ -237,7 +237,7 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         onWritten()
         let target = caller
         close()
-        Paster.paste(into: target, change: written.changeCount)
+        Paster.paste(into: target, change: written.changeCount) { Toast.show($0) }
     }
 
     // MARK: 削除

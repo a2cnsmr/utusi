@@ -13,7 +13,7 @@ enum DebugSnapshot {
         let store = try Store(directory: temp)
         let defaults = UserDefaults(suiteName: "utusi-snapshot")!
         let settings = Settings(defaults: defaults)
-        let panel = PanelController(store: store, monitor: ClipboardMonitor(store: store, settings: settings))
+        let panel = PanelController(store: store, monitor: ClipboardMonitor(store: store, isPaused: { [settings] in settings.isPaused }, excludedApps: { [settings] in settings.excludedApps }))
 
         func save(_ view: NSView, _ name: String) throws {
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
