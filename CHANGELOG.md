@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/a2cnsmr/utusi/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### 新機能
+
+* UtusiCore を他のアプリから使えるようにする ([#20](https://github.com/a2cnsmr/utusi/issues/20)) ([5b43d24](https://github.com/a2cnsmr/utusi/commit/5b43d2403bb9ea9dd1845daa5058170d22de4767))
+
 ## [0.4.0](https://github.com/a2cnsmr/utusi/compare/v0.3.2...v0.4.0) (2026-12-22)
 
 
