@@ -116,8 +116,11 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         panel.makeFirstResponder(field)
     }
 
+    /// `keepSelection` は、操作していない間に一覧が変わった時に使う。選んでいた項目が消えたら、選択を外す。
+    /// 別の項目に移すと、続けて押した Enter で、選んでいない内容をペーストしてしまう
     private func reload(keepSelection: Bool = false) {
-        let selected = keepSelection ? selectedRow?.id : nil
+        let keepsSelection = keepSelection && !rows.isEmpty
+        let selected = selectedRow?.id
         let query = field.stringValue
         do {
             switch screen {
@@ -131,10 +134,11 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
             message = "データを読み込めませんでした"
         }
         table.reloadData()
-        if !rows.isEmpty {
-            let i = rows.firstIndex { $0.id == selected } ?? 0
+        if let i = keepsSelection ? rows.firstIndex(where: { $0.id == selected }) : rows.indices.first {
             table.selectRowIndexes([i], byExtendingSelection: false)
             table.scrollRowToVisible(i)
+        } else {
+            table.deselectAll(nil)
         }
         empty.isHidden = !rows.isEmpty
         empty.stringValue = if !query.isEmpty { "見つかりません" }
@@ -178,11 +182,15 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         s.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private var selectedRow: PanelRow? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil }
+    var selectedRow: PanelRow? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil }
 
     private func updateFooter() {
         footer.textColor = confirmation == nil ? .secondaryLabelColor : .systemRed
         if let message { footer.stringValue = message; return }
+        if screen != .editor, selectedRow == nil, !rows.isEmpty {
+            footer.stringValue = "選んでいた項目がなくなりました。↑↓ で選び直してください　esc 戻る"
+            return
+        }
         footer.stringValue = switch screen {
         case .root: "↑↓ 選択　↩ 決定　⌘, 設定　esc 閉じる"
         case .snippets: "↩ ペースト　⌘E 編集　⌘⌫ 削除　esc 戻る"
@@ -361,6 +369,8 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
         guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return false }
         // 日本語変換中は、入力メソッドに任せる
         if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
+        // 押し続けた時に、確認のない履歴が続けて消えないようにする
+        if event.isARepeat, screen != .editor, Int(event.keyCode) == kVK_Delete { return true }
         let key = event.charactersIgnoringModifiers?.lowercased()
         switch (screen, Int(event.keyCode), key) {
         case (_, _, ","): openSettings()
@@ -417,7 +427,10 @@ final class PanelController: NSObject, NSTextFieldDelegate, NSTableViewDataSourc
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { SelectionRowView() }
 
-    func tableViewSelectionDidChange(_ notification: Notification) { dismissConfirmation() }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        dismissConfirmation()
+        updateFooter()
+    }
 
     // MARK: 組み立て
 

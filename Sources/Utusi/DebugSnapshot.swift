@@ -13,7 +13,8 @@ enum DebugSnapshot {
         let store = try Store(directory: temp)
         let defaults = UserDefaults(suiteName: "utusi-snapshot")!
         let settings = Settings(defaults: defaults)
-        let panel = PanelController(store: store, monitor: ClipboardMonitor(store: store, isPaused: { [settings] in settings.isPaused }, excludedApps: { [settings] in settings.excludedApps }))
+        let monitor = ClipboardMonitor(store: store, isPaused: { [settings] in settings.isPaused }, excludedApps: { [settings] in settings.excludedApps })
+        let panel = PanelController(store: store, monitor: monitor)
 
         func save(_ view: NSView, _ name: String) throws {
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
@@ -48,7 +49,7 @@ enum DebugSnapshot {
         panel.editForSnapshot(name: "挨拶", body: "こんにちは。\n\"引用符\" -- そのまま")
         try save(content, "editor")
         panel.close()
-        try checkKeys(panel, store)
+        try checkKeys(panel, store, monitor, save)
 
         let protection = Protection(store: store)
         let host = NSHostingView(rootView: SettingsView(settings: settings, changeHotKey: { _ in true },
@@ -71,12 +72,13 @@ enum DebugSnapshot {
     }
 
     /// キー操作の流れを確かめる。ペーストは実際のクリップボードに触るので行わない
-    private static func checkKeys(_ controller: PanelController, _ store: Store) throws {
+    private static func checkKeys(_ controller: PanelController, _ store: Store, _ monitor: ClipboardMonitor,
+                                  _ save: (NSView, String) throws -> Void) throws {
         let window = controller.panel
-        func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags = []) {
+        func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags = [], isRepeat: Bool = false) {
             let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
                                      windowNumber: window.windowNumber, context: nil, characters: chars,
-                                     charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+                                     charactersIgnoringModifiers: chars, isARepeat: isRepeat, keyCode: code)!
             if !(flags.contains(.command) && window.performKeyEquivalent(with: e)) { window.sendEvent(e) }
         }
         func type(_ text: String) { (window.firstResponder as! NSTextView).insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
@@ -143,6 +145,31 @@ enum DebugSnapshot {
         let count = try store.history().count
         commandDelete()
         check(try store.history().count == count - 1, "⌘⌫ で履歴を1件削除する")
+        for _ in 1...3 { key(51, "\u{7f}", .command, isRepeat: true) }
+        check(try store.history().count == count - 1, "⌘⌫ を押し続けても、続けて削除しない")
+
+        // 操作していない間に、選んでいた履歴が消える
+        let down = { key(125, "\u{F701}", [.function, .numericPad]) }
+        for i in 1...50 { _ = try store.addText(TextClip(plain: "item \(i)")) }
+        controller.open()
+        controller.show(.history)
+        for _ in 1..<50 { down() }
+        check(try controller.selectedRow?.id == store.history().last?.id, "一番古い履歴を選ぶ")
+        _ = try store.addText(TextClip(plain: "item 51"))
+        monitor.onChange()
+        check(controller.selectedRow == nil, "選んでいた履歴が押し出されたら、別の履歴を選ばない")
+        monitor.onChange()
+        check(controller.selectedRow == nil, "選び直すまで、選択を外したままにする")
+        try save(controller.panel.contentView!, "history-selection-lost")
+        enter()
+        check(controller.panel.isVisible, "選択がない時の Enter は無視する")
+        down()
+        let first = try store.history().first?.id
+        check(controller.selectedRow?.id == first, "↓ で選び直せる")
+        _ = try store.addText(TextClip(plain: "item 52"))
+        monitor.onChange()
+        check(controller.selectedRow?.id == first, "新しいコピーが入っても、選んでいた履歴を選び続ける")
+        controller.close()
 
         var opened = 0
         controller.onOpenSettings = { opened += 1 }
