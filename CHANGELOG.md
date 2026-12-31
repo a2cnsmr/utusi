@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/a2cnsmr/utusi/compare/v0.6.0...v0.6.1) (2026-12-31)
+
+
+### 不具合の修正
+
+* 選んでいない履歴のペーストと、履歴の連続削除を防ぐ ([#24](https://github.com/a2cnsmr/utusi/issues/24)) ([0e03e50](https://github.com/a2cnsmr/utusi/commit/0e03e50cd75a07f1d201960dec2f500d7c6ff481))
+
 ## [0.6.0](https://github.com/a2cnsmr/utusi/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 
